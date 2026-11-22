@@ -78,6 +78,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="app.js"></script>
+<script src="ds.js"></script>
 <script>
 const borrowTableBody = document.getElementById("borrow-table-body");
 const borrowForm      = document.getElementById("borrow-form");
@@ -91,9 +92,9 @@ const btnBorrow       = document.getElementById("btn-borrow");
 const btnReturn       = document.getElementById("btn-return");
 const autocompleteList = document.getElementById("autocomplete-list");
 
-let allBorrowings = []; 
+let allBorrowings = [];
 let allBooks = [];
-let currentFilter = "all"; 
+let currentFilter = "all";
 
 async function fetchBorrowings() {
     if (typeof SUPABASE_READY === 'undefined' || !SUPABASE_READY) return;
@@ -155,7 +156,7 @@ searchInput.addEventListener("input", function() {
         const item = document.createElement("div");
         const statusText = book.available ? "" : " (Borrowed)";
         const statusColor = book.available ? "" : "color: #d9534f;";
-        item.innerHTML = `<strong>${book.id}</strong> - ${book.title} <span style="${statusColor}">${statusText}</span>`;
+        item.innerHTML = `<strong>${escapeHtml(book.id)}</strong> - ${escapeHtml(book.title)} <span style="${statusColor}">${statusText}</span>`;
         item.addEventListener("click", function() {
             searchInput.value = book.id + " - " + book.title;
             bookIdInput.value = book.id;
@@ -178,15 +179,24 @@ async function borrowBook() {
     if (!bookId || !studentId) { showMessage(borrowMessage, "Please select a book and enter a Student ID.", "error"); return; }
     if (!titleInput.value) { showMessage(borrowMessage, "Please select a valid book from the list.", "error"); return; }
 
-    // NEW: 1-book limit check
-    const { data: existingBorrow } = await supabaseClient.from('borrowings').select('id').eq('student_id', studentId).eq('status', 'Borrowed').limit(1);
-    if (existingBorrow && existingBorrow.length > 0) {
+    const { data: active } = await supabaseClient
+        .from('borrowings').select('student_id, book_id').eq('status', 'Borrowed');
+
+    const activeStudents = new HashSet();
+    const activeBooks    = new HashSet();
+    (active || []).forEach(r => {
+        activeStudents.add(r.student_id);
+        activeBooks.add(r.book_id);
+    });
+
+    if (activeStudents.has(studentId)) {
         showMessage(borrowMessage, "This student already has a book borrowed. They must return it first.", "error");
         return;
     }
-
-    const alreadyOut = allBorrowings.some(r => r.book_id === bookId && r.status === "Borrowed");
-    if (alreadyOut) { showMessage(borrowMessage, "That book is already borrowed.", "error"); return; }
+    if (activeBooks.has(bookId)) {
+        showMessage(borrowMessage, "That book is already borrowed.", "error");
+        return;
+    }
 
     const user = getCurrentUser();
     const studentName = user && user.student_id === studentId ? user.full_name : studentId;

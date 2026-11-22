@@ -37,32 +37,18 @@
                 <h3>Administrator Dashboard</h3>
 
                 <div class="card-container">
-                    <div class="card">
-                        <h3>Registered Users</h3>
-                        <h2 id="stat-total-users">--</h2>
-                    </div>
-                    <div class="card">
-                        <h3>Librarians</h3>
-                        <h2 id="stat-librarians">--</h2>
-                    </div>
-                    <div class="card">
-                        <h3>Administrators</h3>
-                        <h2 id="stat-admins">--</h2>
-                    </div>
+                    <div class="card"><h3>Registered Users</h3><h2 id="stat-total-users">--</h2></div>
+                    <div class="card"><h3>Librarians</h3><h2 id="stat-librarians">--</h2></div>
+                    <div class="card"><h3>Administrators</h3><h2 id="stat-admins">--</h2></div>
                 </div>
+
+                <button id="btn-undo-action" class="secondary" style="margin-top: 20px;">↶ Undo Last Admin Action</button>
 
                 <h3 id="users">Active User Management</h3>
 
                 <table>
                     <thead>
-                        <tr>
-                            <th>User ID</th>
-                            <th>Name</th>
-                            <th>Username</th>
-                            <th>Role</th>
-                            <th>Status</th>
-                            <th>Actions</th>
-                        </tr>
+                        <tr><th>User ID</th><th>Name</th><th>Username</th><th>Role</th><th>Status</th><th>Actions</th></tr>
                     </thead>
                     <tbody id="admin-user-table-body">
                         <tr><td colspan="6" class="muted">Loading users...</td></tr>
@@ -72,26 +58,26 @@
                 <div class="placeholder" style="margin-top: 20px;">
                     <h3>Add New User</h3>
                     <p id="add-user-message" class="hidden"></p>
-                    
+
                     <label>Full Name</label>
                     <input type="text" id="new-fullname" placeholder="Enter full name">
-                    
+
                     <label>Student ID</label>
                     <input type="text" id="new-studentid" placeholder="Enter student ID">
-                    
+
                     <label>Username</label>
                     <input type="text" id="new-username" placeholder="Enter username">
-                    
+
                     <label>Password</label>
                     <input type="password" id="new-password" placeholder="Enter password (min 6 chars)">
-                    
+
                     <label>Role</label>
                     <select id="new-role">
                         <option value="student">Student</option>
                         <option value="librarian">Librarian</option>
                         <option value="admin">Admin</option>
                     </select>
-                    
+
                     <button id="btn-create-user">Create User</button>
                 </div>
 
@@ -99,13 +85,7 @@
 
                 <table>
                     <thead>
-                        <tr>
-                            <th>User ID</th>
-                            <th>Name</th>
-                            <th>Username</th>
-                            <th>Role</th>
-                            <th>Actions</th>
-                        </tr>
+                        <tr><th>User ID</th><th>Name</th><th>Username</th><th>Role</th><th>Actions</th></tr>
                     </thead>
                     <tbody id="archived-table-body">
                         <tr><td colspan="5" class="muted">No archived users.</td></tr>
@@ -116,21 +96,17 @@
 
                 <div class="placeholder">
                     <p id="settings-message" class="hidden"></p>
-
                     <label>Library Operating Hours</label>
                     <input type="text" id="setting-hours" placeholder="8:00 AM - 5:00 PM">
-
                     <label>Maximum Appointment Capacity</label>
                     <input type="number" id="setting-capacity" placeholder="Enter capacity">
-
                     <label>System Name</label>
                     <input type="text" id="setting-name" placeholder="Library Management System">
-
                     <button id="btn-save-settings">Save Settings</button>
                 </div>
 
                 <h3 id="announcements">Manage Announcements</h3>
-                
+
                 <div class="placeholder">
                     <p id="announcement-message" class="hidden"></p>
                     <label>Title</label>
@@ -154,28 +130,29 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="app.js"></script>
+<script src="ds.js"></script>
 <script>
-// --- GLOBAL FUNCTIONS (Must be outside DOMContentLoaded for inline onclick to work) ---
+const adminActionStack = new Stack();
 
 window.setUserStatus = async function(username, newStatus) {
     if (typeof SUPABASE_READY === 'undefined' || !SUPABASE_READY || !supabaseClient) return;
 
+    const { data: prev } = await supabaseClient.from('users').select('status').eq('username', username).maybeSingle();
+    const oldStatus = prev ? prev.status : 'Active';
+
     const { error } = await supabaseClient.from('users').update({ status: newStatus }).eq('username', username);
-    
     if (error) {
         alert("Error updating status: " + error.message);
     } else {
-        // Reload the page to reflect the changes instantly
-        window.location.reload(); 
+        adminActionStack.push({ type: 'setUserStatus', payload: { username, oldStatus, newStatus } });
+        window.location.reload();
     }
 };
 
 window.deleteUser = async function(username) {
     if (!confirm("Are you sure you want to PERMANENTLY delete " + username + "? This cannot be undone.")) return;
     if (typeof SUPABASE_READY === 'undefined' || !SUPABASE_READY || !supabaseClient) return;
-    
     const { error } = await supabaseClient.from('users').delete().eq('username', username);
-    
     if (error) {
         alert("Error deleting: " + error.message);
     } else {
@@ -183,7 +160,6 @@ window.deleteUser = async function(username) {
     }
 };
 
-// --- PAGE INITIALIZATION ---
 document.addEventListener("DOMContentLoaded", async function () {
     if (typeof SUPABASE_READY === 'undefined' || !SUPABASE_READY || !supabaseClient) return;
 
@@ -200,28 +176,21 @@ document.addEventListener("DOMContentLoaded", async function () {
 
     async function loadUsers() {
         const { data: users, error } = await supabaseClient.from('users').select('*').order('role', { ascending: true });
-
         if (!error && users) {
-            // Filter users into active and archived
             const activeUsers = users.filter(u => u.status !== 'Archived');
             const archivedUsers = users.filter(u => u.status === 'Archived');
 
-            // Update Stats (only count active users)
             document.getElementById("stat-total-users").textContent = activeUsers.length;
             document.getElementById("stat-librarians").textContent = activeUsers.filter(u => u.role === "librarian").length;
             document.getElementById("stat-admins").textContent = activeUsers.filter(u => u.role === "admin").length;
 
-            // Render Active Users
             tbody.innerHTML = "";
             activeUsers.forEach(userRow => {
                 let roleColor = "black";
                 if (userRow.role === "admin") roleColor = "#d9534f";
                 if (userRow.role === "librarian") roleColor = "#f0ad4e";
-
                 let statusColor = userRow.status === "Inactive" ? "#d9534f" : "green";
-                
                 let actionBtn = "";
-                // Don't let the admin archive or deactivate themselves
                 if (userRow.username === user.username) {
                     actionBtn = `<span class="muted">(You)</span>`;
                 } else {
@@ -232,7 +201,6 @@ document.addEventListener("DOMContentLoaded", async function () {
                     }
                     actionBtn += `<button class="secondary" style="padding: 6px 12px; font-size: 12px;" onclick="window.setUserStatus('${userRow.username}', 'Archived')">Archive</button>`;
                 }
-
                 tbody.innerHTML += `<tr>
                     <td>${userRow.student_id || 'N/A'}</td>
                     <td>${escapeHtml(userRow.full_name || 'N/A')}</td>
@@ -243,7 +211,6 @@ document.addEventListener("DOMContentLoaded", async function () {
                 </tr>`;
             });
 
-            // Render Archived Users
             archivedTbody.innerHTML = "";
             if (archivedUsers.length === 0) {
                 archivedTbody.innerHTML = '<tr><td colspan="5" class="muted">No archived users.</td></tr>';
@@ -264,7 +231,6 @@ document.addEventListener("DOMContentLoaded", async function () {
         }
     }
 
-    // Create User Form Submission
     document.getElementById("btn-create-user").addEventListener("click", async function() {
         const fullName = document.getElementById("new-fullname").value.trim();
         const studentId = document.getElementById("new-studentid").value.trim();
@@ -286,6 +252,7 @@ document.addEventListener("DOMContentLoaded", async function () {
             addUserMessage.textContent = "Error: " + error.message;
             addUserMessage.className = "message error";
         } else {
+            adminActionStack.push({ type: 'createUser', payload: { username } });
             addUserMessage.textContent = "User created successfully!";
             addUserMessage.className = "message success";
             document.getElementById("new-fullname").value = "";
@@ -297,17 +264,36 @@ document.addEventListener("DOMContentLoaded", async function () {
         }
     });
 
-    // Load Settings
+    document.getElementById("btn-undo-action").addEventListener("click", async function() {
+        if (adminActionStack.isEmpty()) {
+            alert("Nothing to undo.");
+            return;
+        }
+        const action = adminActionStack.pop();
+
+        if (action.type === 'setUserStatus') {
+            const { username, oldStatus } = action.payload;
+            await supabaseClient.from('users').update({ status: oldStatus }).eq('username', username);
+            alert(`Reverted ${username} to ${oldStatus}.`);
+        } else if (action.type === 'createUser') {
+            const { username } = action.payload;
+            if (confirm(`Delete the user "${username}" that was just created?`)) {
+                await supabaseClient.from('users').delete().eq('username', username);
+                alert(`Deleted ${username}.`);
+            }
+        }
+        loadUsers();
+    });
+
     const { data: settingsData } = await supabaseClient.from('settings').select('*');
     const settings = {};
-    if (settingsData) { settingsData.forEach(row => { settings[row.key] = row.value; }); }
+    if (settingsData) settingsData.forEach(row => { settings[row.key] = row.value; });
 
     document.getElementById("setting-hours").value = settings.operating_hours || "";
     document.getElementById("setting-capacity").value = settings.max_capacity || "";
     document.getElementById("setting-name").value = settings.system_name || "";
     document.getElementById("header-system-name").textContent = settings.system_name || "Library Management System";
 
-    // Save Settings
     document.getElementById("btn-save-settings").addEventListener("click", async function() {
         const hours = document.getElementById("setting-hours").value.trim();
         const capacity = document.getElementById("setting-capacity").value;
@@ -324,7 +310,6 @@ document.addEventListener("DOMContentLoaded", async function () {
             supabaseClient.from('settings').update({ value: capacity }).eq('key', 'max_capacity'),
             supabaseClient.from('settings').update({ value: name }).eq('key', 'system_name')
         ];
-
         const results = await Promise.all(updates);
         const error = results.find(r => r.error)?.error;
 
@@ -339,7 +324,6 @@ document.addEventListener("DOMContentLoaded", async function () {
         }
     });
 
-    // Post Announcement
     document.getElementById("btn-post-announcement").addEventListener("click", async function() {
         const title = document.getElementById("ann-title").value.trim();
         const content = document.getElementById("ann-content").value.trim();

@@ -63,6 +63,20 @@
             </tbody>
         </table>
 
+        <h3>Find Related Categories</h3>
+        <div class="placeholder">
+            <label>Category</label>
+            <select id="graph-start">
+                <option>Science</option>
+                <option>Mathematics</option>
+                <option>History</option>
+                <option>Technology</option>
+                <option>Literature</option>
+            </select>
+            <button id="btn-find-related">Show Related Categories (BFS)</button>
+            <p id="graph-result" class="muted">Select a category to see related sections.</p>
+        </div>
+
     </section>
 </main>
 
@@ -73,60 +87,48 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="app.js"></script>
+<script src="ds.js"></script>
 <script>
 const bookTableBody = document.getElementById("book-table-body");
+const bookBST = new BinarySearchTree();
 
 async function loadBooks() {
     if (typeof SUPABASE_READY === 'undefined' || !SUPABASE_READY || !supabaseClient) {
         bookTableBody.innerHTML = '<tr><td colspan="5" style="color:red;">Database not connected.</td></tr>';
         return;
     }
-
     const { data: books, error } = await supabaseClient
-        .from('books')
-        .select('*')
-        .order('id', { ascending: true });
+        .from('books').select('*');
 
     if (error) {
         bookTableBody.innerHTML = `<tr><td colspan="5" style="color:red;">Error: ${error.message}</td></tr>`;
         return;
     }
-
-    renderBooks(books);
+    books.forEach(b => bookBST.insert(String(b.id), b));
+    renderBooks(bookBST.inOrder());
 }
 
-async function filterBooks() {
+function filterBooks() {
     const title = document.getElementById("book-title").value.trim().toLowerCase();
     const author = document.getElementById("book-author").value.trim().toLowerCase();
     const category = document.getElementById("book-category").value;
 
-    let query = supabaseClient.from('books').select('*');
-
-    if (title) query = query.ilike('title', `%${title}%`);
-    if (author) query = query.ilike('author', `%${author}%`);
-    if (category !== "All Categories") query = query.eq('category', category);
-
-    const { data, error } = await query.order('id', { ascending: true });
-
-    if (error) {
-        bookTableBody.innerHTML = `<tr><td colspan="5" style="color:red;">Error: ${error.message}</td></tr>`;
-    } else {
-        renderBooks(data);
-    }
+    let list = bookBST.inOrder();
+    if (title) list = list.filter(b => b.title.toLowerCase().includes(title));
+    if (author) list = list.filter(b => b.author.toLowerCase().includes(author));
+    if (category !== "All Categories") list = list.filter(b => b.category === category);
+    renderBooks(list);
 }
 
 function renderBooks(list) {
     bookTableBody.innerHTML = "";
-
     if (!list || list.length === 0) {
         bookTableBody.innerHTML = '<tr><td colspan="5" class="muted">No books matched your search.</td></tr>';
         return;
     }
-
     list.forEach(function (book) {
         const row = document.createElement("tr");
         const statusColor = book.available ? 'color: green;' : 'color: #d9534f;';
-        
         row.innerHTML =
             "<td>" + escapeHtml(book.id) + "</td>" +
             "<td>" + escapeHtml(book.title) + "</td>" +
@@ -138,6 +140,20 @@ function renderBooks(list) {
         bookTableBody.appendChild(row);
     });
 }
+
+const sectionGraph = new Graph();
+sectionGraph.addEdge("Science", "Mathematics");
+sectionGraph.addEdge("Science", "Technology");
+sectionGraph.addEdge("Mathematics", "Technology");
+sectionGraph.addEdge("History", "Literature");
+sectionGraph.addEdge("Technology", "Literature");
+
+document.getElementById("btn-find-related").addEventListener("click", function () {
+    const start = document.getElementById("graph-start").value;
+    const order = sectionGraph.bfs(start);
+    document.getElementById("graph-result").textContent =
+        "BFS order from " + start + ": " + order.join(" → ");
+});
 
 document.getElementById("btn-search-books").addEventListener("click", filterBooks);
 document.addEventListener("DOMContentLoaded", loadBooks);

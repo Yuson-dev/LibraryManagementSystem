@@ -40,7 +40,7 @@ function clearCurrentUser() {
 function requireAuth() {
     const user = getCurrentUser();
     if (!user) {
-        window.location.replace("index.html"); 
+        window.location.replace("index.html");
         return null;
     }
     return user;
@@ -49,7 +49,7 @@ function requireAuth() {
 function logoutAndRedirect(event) {
     if (event) event.preventDefault();
     clearCurrentUser();
-    window.location.href = "index.html"; 
+    window.location.href = "index.html";
 }
 
 function escapeHtml(value) {
@@ -109,7 +109,7 @@ function renderNav() {
     const user = getCurrentUser();
     const userRole = user ? (user.role || "student") : "student";
     const current = window.location.pathname.split("/").pop() || "dashboard.html";
-    
+
     nav.innerHTML = "";
 
     const icons = {
@@ -130,15 +130,13 @@ function renderNav() {
         const a = document.createElement("a");
         a.href = href;
         a.className = "nav-icon " + (href === current ? "active" : "");
-        a.title = label; 
-        
-        // Wrap the label in a span so it can slide out
+        a.title = label;
         a.innerHTML = `${icons[iconName]}<span class="nav-text">${label}</span>`;
         return a;
     };
 
     NAV_ITEMS.forEach(function (item) {
-        if (item.roles && !item.roles.includes(userRole)) return; 
+        if (item.roles && !item.roles.includes(userRole)) return;
         if (item.href === "notifications.html" || item.href === "history.html") return;
 
         let iconName = 'home';
@@ -159,7 +157,6 @@ function renderNav() {
     notifLink.innerHTML += `<span class="nav-badge" id="nav-notif-badge" style="display:none;">0</span>`;
     nav.appendChild(notifLink);
 
-    // Profile Dropdown
     const profileDiv = document.createElement("div");
     profileDiv.className = "profile-dropdown";
     profileDiv.innerHTML = `
@@ -193,7 +190,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
     if (isProtected) {
         const user = requireAuth();
-        if (!user) return; 
+        if (!user) return;
 
         const role = user.role || "student";
         const path = window.location.pathname;
@@ -238,46 +235,7 @@ document.addEventListener("DOMContentLoaded", function () {
     document.querySelectorAll("[data-user-role]").forEach(function (el) {
         el.textContent = user ? (user.role || "student") : "--";
     });
-
-    if (window.location.pathname.includes("admin.html") && SUPABASE_READY && supabaseClient) {
-        loadAdminUsers();
-    }
 });
-
-async function loadAdminUsers() {
-    const tbody = document.getElementById("admin-user-table-body");
-    if (!tbody) return; 
-
-    const { data: users, error } = await supabaseClient
-        .from('users')
-        .select('*')
-        .order('role', { ascending: true });
-
-    if (error) {
-        console.error("Error loading users:", error);
-        tbody.innerHTML = `<tr><td colspan="5" style="color:red;">Error loading users: ${error.message}</td></tr>`;
-        return;
-    }
-
-    tbody.innerHTML = ""; 
-
-    users.forEach(user => {
-        const tr = document.createElement("tr");
-        
-        let roleColor = "black";
-        if (user.role === "admin") roleColor = "#d9534f";
-        if (user.role === "librarian") roleColor = "#f0ad4e";
-
-        tr.innerHTML = `
-            <td>${user.student_id || 'N/A'}</td>
-            <td>${escapeHtml(user.full_name || 'N/A')}</td>
-            <td>${escapeHtml(user.username)}</td>
-            <td style="text-transform: capitalize; color: ${roleColor}; font-weight: bold;">${user.role || 'student'}</td>
-            <td><span style="color: green; font-weight: bold;">Active</span></td>
-        `;
-        tbody.appendChild(tr);
-    });
-}
 
 async function loadGlobalSettings() {
     if (typeof SUPABASE_READY === 'undefined' || !SUPABASE_READY || !supabaseClient) return;

@@ -38,39 +38,16 @@
                 <h3>Welcome, Librarian!</h3>
 
                 <div class="card-container">
-                    <div class="card">
-                        <h3>Appointments</h3>
-                        <h2 id="stat-appointments">--</h2>
-                        <p>Scheduled today</p>
-                    </div>
-                    <div class="card">
-                        <h3>Queue</h3>
-                        <h2 id="stat-queue">--</h2>
-                        <p>Students waiting</p>
-                    </div>
-                    <div class="card">
-                        <h3>Total Books</h3>
-                        <h2 id="stat-total-books">--</h2>
-                        <p>Registered books</p>
-                    </div>
-                    <div class="card">
-                        <h3>Borrowed Books</h3>
-                        <h2 id="stat-borrowed-books">--</h2>
-                        <p>Currently borrowed</p>
-                    </div>
+                    <div class="card"><h3>Appointments</h3><h2 id="stat-appointments">--</h2><p>Scheduled today</p></div>
+                    <div class="card"><h3>Queue</h3><h2 id="stat-queue">--</h2><p>Students waiting</p></div>
+                    <div class="card"><h3>Total Books</h3><h2 id="stat-total-books">--</h2><p>Registered books</p></div>
+                    <div class="card"><h3>Borrowed Books</h3><h2 id="stat-borrowed-books">--</h2><p>Currently borrowed</p></div>
                 </div>
 
                 <h3>Appointment Management</h3>
                 <table>
                     <thead>
-                        <tr>
-                            <th>Student</th>
-                            <th>Date</th>
-                            <th>Time</th>
-                            <th>Purpose</th>
-                            <th>Status</th>
-                            <th>Actions</th>
-                        </tr>
+                        <tr><th>Student</th><th>Date</th><th>Time</th><th>Purpose</th><th>Status</th><th>Actions</th></tr>
                     </thead>
                     <tbody id="librarian-appt-table">
                         <tr><td colspan="6" class="muted">Loading appointments...</td></tr>
@@ -80,11 +57,7 @@
                 <h3>Reserved Books</h3>
                 <table>
                     <thead>
-                        <tr>
-                            <th>Reserved Book ID</th>
-                            <th>Student ID</th>
-                            <th>Status</th>
-                        </tr>
+                        <tr><th>Reserved Book ID</th><th>Student ID</th><th>Status</th></tr>
                     </thead>
                     <tbody id="librarian-reserve-table">
                         <tr><td colspan="3" class="muted">Loading reservations...</td></tr>
@@ -123,16 +96,11 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="app.js"></script>
+<script src="ds.js"></script>
 <script>
-// GLOBAL FUNCTION: Mark Appointment as Done
 window.completeAppointment = async function(apptId) {
     if (typeof SUPABASE_READY === 'undefined' || !SUPABASE_READY || !supabaseClient) return;
-
-    const { error } = await supabaseClient
-        .from('appointments')
-        .update({ status: 'Completed' })
-        .eq('id', apptId);
-
+    const { error } = await supabaseClient.from('appointments').update({ status: 'Completed' }).eq('id', apptId);
     if (error) {
         alert("Error updating appointment: " + error.message);
     } else {
@@ -150,7 +118,6 @@ document.addEventListener("DOMContentLoaded", async function() {
     const reserveTableBody = document.getElementById("librarian-reserve-table");
 
     async function updateDashboard() {
-        // --- 1. QUEUE DATA ---
         const { data: serving } = await supabaseClient
             .from('queue_entries').select('queue_number, student_name')
             .eq('status', 'Serving').order('queue_number', { ascending: true }).limit(1).maybeSingle();
@@ -163,11 +130,10 @@ document.addEventListener("DOMContentLoaded", async function() {
 
         const { count: queueCount } = await supabaseClient
             .from('queue_entries').select('*', { count: 'exact', head: true }).eq('status', 'Waiting');
-            
+
         queueCountEl.textContent = (queueCount || 0) + " students waiting in line.";
         document.getElementById("stat-queue").textContent = queueCount || 0;
 
-        // --- 2. BOOK DATA ---
         const { count: totalBooks } = await supabaseClient
             .from('books').select('*', { count: 'exact', head: true });
         const { count: borrowedBooks } = await supabaseClient
@@ -179,7 +145,6 @@ document.addEventListener("DOMContentLoaded", async function() {
         document.getElementById("inventory-borrowed").textContent = borrowedBooks || 0;
         document.getElementById("inventory-available").textContent = (totalBooks || 0) - (borrowedBooks || 0);
 
-        // --- 3. APPOINTMENTS DATA ---
         const today = new Date().toISOString().split("T")[0];
         const { data: appointments } = await supabaseClient
             .from('appointments').select('*').gte('date', today).order('date', { ascending: true });
@@ -187,14 +152,12 @@ document.addEventListener("DOMContentLoaded", async function() {
         if (appointments) {
             document.getElementById("stat-appointments").textContent = appointments.length;
             apptTableBody.innerHTML = "";
-            
             if (appointments.length === 0) {
                 apptTableBody.innerHTML = '<tr><td colspan="6" class="muted">No upcoming appointments.</td></tr>';
             } else {
                 appointments.forEach(appt => {
                     let actionButton = "";
                     let statusDisplay = escapeHtml(appt.status);
-
                     if (appt.status === 'Pending') {
                         statusDisplay = `<span class="status" style="background:#fff3cd; color:#856404;">Pending</span>`;
                         actionButton = `<button class="secondary" style="padding: 6px 12px; font-size: 12px;" onclick="window.completeAppointment('${appt.id}')">Mark as Done</button>`;
@@ -202,7 +165,6 @@ document.addEventListener("DOMContentLoaded", async function() {
                         statusDisplay = `<span class="status" style="background:#d4edda; color:#155724;">Completed</span>`;
                         actionButton = `<span class="muted" style="font-size: 12px;">-</span>`;
                     }
-
                     apptTableBody.innerHTML += `<tr>
                         <td>${escapeHtml(appt.student_name)}</td>
                         <td>${formatDate(appt.date)}</td>
@@ -215,18 +177,13 @@ document.addEventListener("DOMContentLoaded", async function() {
             }
         }
 
-        // --- 4. RESERVED BOOKS DATA ---
         const { data: activeBorrows } = await supabaseClient
-            .from('borrowings')
-            .select('student_id, book_id')
-            .eq('status', 'Borrowed');
-
+            .from('borrowings').select('student_id, book_id').eq('status', 'Borrowed');
         const { data: reservations } = await supabaseClient
             .from('notifications').select('*').eq('title', 'Book Reserved').order('created_at', { ascending: false });
 
         if (reservations) {
             reserveTableBody.innerHTML = "";
-            
             const activeReservations = reservations.filter(res => {
                 let bookId = "Unknown";
                 if (res.message.includes("reserved book ")) {
@@ -244,20 +201,17 @@ document.addEventListener("DOMContentLoaded", async function() {
                     const resDate = new Date(res.created_at);
                     const now = new Date();
                     const diffInHours = (now - resDate) / (1000 * 60 * 60);
-                    
                     let statusBadge = "";
                     if (diffInHours <= 48) {
                         statusBadge = `<span style="color: green; font-weight: bold;">Active</span>`;
                     } else {
                         statusBadge = `<span style="color: #d9534f; font-weight: bold;">Expired</span>`;
                     }
-
                     let bookId = "Unknown";
                     if (res.message.includes("reserved book ")) {
                         const parts = res.message.split("reserved book ");
                         if (parts[1]) bookId = parts[1].split(".")[0];
                     }
-
                     reserveTableBody.innerHTML += `<tr>
                         <td><strong>${escapeHtml(bookId)}</strong></td>
                         <td>${escapeHtml(res.student_id)}</td>
@@ -272,21 +226,21 @@ document.addEventListener("DOMContentLoaded", async function() {
         btnCallNext.textContent = "Processing...";
         btnCallNext.disabled = true;
 
+        const { data: waiting } = await supabaseClient
+            .from('queue_entries').select('*').eq('status', 'Waiting')
+            .order('queue_number', { ascending: true });
+
+        const q = new Queue();
+        (waiting || []).forEach(e => q.enqueue(e));
+
         await supabaseClient.from('queue_entries').update({ status: 'Completed' }).eq('status', 'Serving');
 
-        const { data: nextUp } = await supabaseClient
-            .from('queue_entries').select('id')
-            .eq('status', 'Waiting').order('queue_number', { ascending: true }).limit(1).maybeSingle();
-
+        const nextUp = q.dequeue();
         if (nextUp) {
             await supabaseClient.from('queue_entries').update({ status: 'Serving' }).eq('id', nextUp.id);
         } else {
             await supabaseClient.from('queue_entries').delete().in('status', ['Serving', 'Completed']);
-            btnCallNext.textContent = "Call Next Student";
-            btnCallNext.disabled = false;
             alert("Queue is empty! The queue has been reset to Q-001 for the next student.");
-            updateDashboard();
-            return;
         }
 
         btnCallNext.textContent = "Call Next Student";

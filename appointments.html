@@ -11,12 +11,9 @@
     .calendar-header h3 { margin: 0; border: none; padding: 0; }
     .calendar .disabled-day { color: #ccc; background: #fafafa; cursor: not-allowed !important; }
     .calendar .disabled-day:hover { background: #fafafa; }
-    
     .reservation-box { background: #e8f0eb; padding: 15px; border-radius: var(--radius); border: 1px solid #c3e6cb; margin-bottom: 20px; }
     .reservation-box label { display: flex; align-items: center; gap: 10px; cursor: pointer; color: var(--primary); font-weight: 600; }
     .reservation-box input[type="checkbox"] { width: auto; margin: 0; transform: scale(1.2); }
-
-    /* Autocomplete Styles */
     .autocomplete-container { position: relative; margin-bottom: 20px; }
     .autocomplete-items {
         position: absolute; border: 1px solid var(--border-color); border-top: none; z-index: 99;
@@ -80,13 +77,12 @@
 
         <div class="reservation-box">
             <label>
-                <input type="checkbox" id="chk-reserve"> 
+                <input type="checkbox" id="chk-reserve">
                 Reserve a Book for this Appointment
             </label>
             <p class="muted" style="margin-top: 5px; font-size: 12px;">
                 Reserved books will only be held for <strong>2 days</strong> after your appointment date. You will be notified.
             </p>
-            
             <div id="reserve-inputs" style="display: none; margin-top: 15px;">
                 <label>Search Available Book (ID or Title)</label>
                 <div class="autocomplete-container">
@@ -103,12 +99,7 @@
 
         <h3>My Appointments</h3>
         <table>
-            <tr>
-                <th>Date</th>
-                <th>Time Slot</th>
-                <th>Purpose</th>
-                <th>Status</th>
-            </tr>
+            <tr><th>Date</th><th>Time Slot</th><th>Purpose</th><th>Status</th></tr>
             <tbody id="appt-table-body"></tbody>
         </table>
 
@@ -122,12 +113,12 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="app.js"></script>
+<script src="ds.js"></script>
 <script>
 const calendarEl = document.getElementById("calendar");
 const selectedDateEl = document.getElementById("selected-date");
 const apptMessage = document.getElementById("appt-message");
 const apptTableBody = document.getElementById("appt-table-body");
-
 const reserveSearchInput = document.getElementById("reserve-search");
 const reserveAutocompleteList = document.getElementById("reserve-autocomplete-list");
 const reserveBookIdInput = document.getElementById("reserve-book-id");
@@ -166,7 +157,6 @@ function renderCalendar() {
         cellDate.setHours(0, 0, 0, 0);
         const todayMidnight = new Date();
         todayMidnight.setHours(0, 0, 0, 0);
-
         if (cellDate < todayMidnight) {
             cell.className = "disabled-day";
         } else {
@@ -192,28 +182,17 @@ async function loadAvailableBooks() {
 reserveSearchInput.addEventListener("input", function() {
     const val = this.value.trim().toLowerCase();
     reserveAutocompleteList.innerHTML = "";
-    
-    if (!val) {
-        reserveAutocompleteList.style.display = "none";
-        reserveBookIdInput.value = "";
-        return;
-    }
+    if (!val) { reserveAutocompleteList.style.display = "none"; reserveBookIdInput.value = ""; return; }
 
-    const matches = allAvailableBooks.filter(book => 
-        book.id.toLowerCase().includes(val) || 
-        book.title.toLowerCase().includes(val)
+    const matches = allAvailableBooks.filter(book =>
+        book.id.toLowerCase().includes(val) || book.title.toLowerCase().includes(val)
     );
-
-    if (matches.length === 0) {
-        reserveAutocompleteList.style.display = "none";
-        return;
-    }
+    if (matches.length === 0) { reserveAutocompleteList.style.display = "none"; return; }
 
     reserveAutocompleteList.style.display = "block";
-
     matches.forEach(book => {
         const item = document.createElement("div");
-        item.innerHTML = `<strong>${book.id}</strong> - ${book.title}`;
+        item.innerHTML = `<strong>${escapeHtml(book.id)}</strong> - ${escapeHtml(book.title)}`;
         item.addEventListener("click", function() {
             reserveSearchInput.value = book.id + " - " + book.title;
             reserveBookIdInput.value = book.id;
@@ -224,9 +203,7 @@ reserveSearchInput.addEventListener("input", function() {
 });
 
 document.addEventListener("click", function(e) {
-    if (e.target !== reserveSearchInput) {
-        reserveAutocompleteList.style.display = "none";
-    }
+    if (e.target !== reserveSearchInput) reserveAutocompleteList.style.display = "none";
 });
 
 document.getElementById("chk-reserve").addEventListener("change", function() {
@@ -251,18 +228,14 @@ async function renderAppointments() {
     if (!user || typeof SUPABASE_READY === 'undefined' || !SUPABASE_READY) return;
 
     const { data: mine, error } = await supabaseClient
-        .from('appointments')
-        .select('*')
-        .eq('student_id', user.student_id)
+        .from('appointments').select('*').eq('student_id', user.student_id)
         .order('date', { ascending: true });
 
     apptTableBody.innerHTML = "";
-
     if (error || !mine || mine.length === 0) {
         apptTableBody.innerHTML = '<tr><td colspan="4" class="muted">No appointments booked yet.</td></tr>';
         return;
     }
-
     mine.forEach(function (a) {
         const row = document.createElement("tr");
         row.innerHTML =
@@ -279,7 +252,6 @@ document.getElementById("btn-book-appointment").addEventListener("click", async 
     const name = document.getElementById("appt-name").value.trim();
     const studentId = document.getElementById("appt-studentid").value.trim();
     const purpose = document.getElementById("appt-purpose").value;
-    
     const isReserving = document.getElementById("chk-reserve").checked;
     const reservedBookId = reserveBookIdInput.value;
 
@@ -291,24 +263,9 @@ document.getElementById("btn-book-appointment").addEventListener("click", async 
         showMessage(apptMessage, "Database not connected.", "error"); return;
     }
 
-    // 1-book limit check
     const { data: existingBorrow } = await supabaseClient.from('borrowings').select('id').eq('student_id', studentId).eq('status', 'Borrowed').limit(1);
     if (existingBorrow && existingBorrow.length > 0) {
         showMessage(apptMessage, "You already have a borrowed book. Please return it before booking a new appointment.", "error");
-        return;
-    }
-
-    // NEW: Check for duplicate appointment
-    const { data: duplicateCheck } = await supabaseClient
-        .from('appointments')
-        .select('*')
-        .eq('student_id', studentId)
-        .eq('date', selectedDate)
-        .eq('time', time)
-        .limit(1);
-
-    if (duplicateCheck && duplicateCheck.length > 0) {
-        showMessage(apptMessage, "You already have an appointment booked for this exact date and time.", "error");
         return;
     }
 
@@ -320,9 +277,13 @@ document.getElementById("btn-book-appointment").addEventListener("click", async 
         return;
     }
 
-    const { data: existing } = await supabaseClient.from('queue_entries').select('*').eq('student_id', studentId).eq('status', 'Waiting').limit(1);
+    const { data: existingQueue } = await supabaseClient
+        .from('queue_entries').select('student_id').eq('status', 'Waiting');
 
-    if (!existing || existing.length === 0) {
+    const waitingSet = new HashSet();
+    (existingQueue || []).forEach(e => waitingSet.add(e.student_id));
+
+    if (!waitingSet.has(studentId)) {
         const { data: lastEntry } = await supabaseClient.from('queue_entries').select('queue_number').order('queue_number', { ascending: false }).limit(1);
         const nextNumber = lastEntry && lastEntry.length > 0 ? lastEntry[0].queue_number + 1 : 1;
 
@@ -334,13 +295,11 @@ document.getElementById("btn-book-appointment").addEventListener("click", async 
             const twoDaysLater = new Date();
             twoDaysLater.setDate(twoDaysLater.getDate() + 2);
             const expiryDateStr = twoDaysLater.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-
             await supabaseClient.from('notifications').insert([{
                 student_id: studentId,
                 title: "Book Reserved",
                 message: "You reserved book " + reservedBookId + ". This reservation is only valid for 2 days and will expire on " + expiryDateStr + "."
             }]);
-            
             showMessage(apptMessage, "Appointment booked & book reserved! Queue: Q-" + String(nextNumber).padStart(3, "0") + ". Reservation expires in 2 days.", "success");
         } else {
             showMessage(apptMessage, "Appointment booked! Queue: Q-" + String(nextNumber).padStart(3, "0"), "success");
