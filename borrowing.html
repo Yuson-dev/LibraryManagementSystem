@@ -79,6 +79,8 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="app.js"></script>
 <script src="ds.js"></script>
+<!-- ADDED THE OOP CLASSES SCRIPT HERE -->
+<script src="classes.js"></script>
 <script>
 const borrowTableBody = document.getElementById("borrow-table-body");
 const borrowForm      = document.getElementById("borrow-form");
@@ -171,47 +173,57 @@ document.addEventListener("click", function(e) {
     if (e.target !== searchInput) autocompleteList.style.display = "none";
 });
 
+// --- UPDATED: FULL OOP IMPLEMENTATION FOR BORROWING ---
 async function borrowBook() {
     const bookId    = bookIdInput.value.trim();
     const studentId = studentIdInput.value.trim();
-    const today     = new Date().toISOString().split("T")[0];
 
-    if (!bookId || !studentId) { showMessage(borrowMessage, "Please select a book and enter a Student ID.", "error"); return; }
-    if (!titleInput.value) { showMessage(borrowMessage, "Please select a valid book from the list.", "error"); return; }
-
-    const { data: active } = await supabaseClient
-        .from('borrowings').select('student_id, book_id').eq('status', 'Borrowed');
-
-    const activeStudents = new HashSet();
-    const activeBooks    = new HashSet();
-    (active || []).forEach(r => {
-        activeStudents.add(r.student_id);
-        activeBooks.add(r.book_id);
-    });
-
-    if (activeStudents.has(studentId)) {
-        showMessage(borrowMessage, "This student already has a book borrowed. They must return it first.", "error");
-        return;
+    if (!bookId || !studentId) { 
+        showMessage(borrowMessage, "Please select a book and enter a Student ID.", "error"); 
+        return; 
     }
-    if (activeBooks.has(bookId)) {
-        showMessage(borrowMessage, "That book is already borrowed.", "error");
-        return;
+    if (!titleInput.value) { 
+        showMessage(borrowMessage, "Please select a valid book from the list.", "error"); 
+        return; 
     }
 
-    const user = getCurrentUser();
-    const studentName = user && user.student_id === studentId ? user.full_name : studentId;
+    try {
+        // 1. Find the raw book data
+        const bookData = allBooks.find(b => b.id === bookId);
+        if (!bookData) throw new Error("Book not found in database.");
 
-    const newRecord = { book_id: bookId, book_title: titleInput.value, student_id: studentId, student_name: studentName, borrow_date: today, due_date: addDays(today, 7), status: "Borrowed" };
-    const { error } = await supabaseClient.from('borrowings').insert([newRecord]);
+        const currentUser = getCurrentUser();
+        
+        // 2. Instantiate the Student Object (Inheritance)
+        const studentObject = new Student(studentId, currentUser ? currentUser.full_name : "Unknown Student");
+        
+        // 3. Instantiate the Book Object (Encapsulation)
+        const bookObject = new Book(bookData.id, bookData.title, bookData.author, bookData.available);
 
-    if (error) {
-        showMessage(borrowMessage, "Error borrowing book: " + error.message, "error");
-    } else {
-        await supabaseClient.from('books').update({ available: false }).eq('id', bookId);
-        showMessage(borrowMessage, "Book borrowed successfully. Due on " + formatDate(addDays(today, 7)) + ".", "success");
+        // 4. Use the Object Method to Borrow (Abstraction)
+        await bookObject.borrow(studentObject.id);
+
+        // 5. Create the Borrowing Record (Association)
+        const today = new Date().toISOString().split("T")[0];
+        const recordObject = new BorrowingRecord(
+            Date.now(), 
+            studentObject, 
+            bookObject, 
+            today, 
+            "Borrowed"
+        );
+
+        showMessage(borrowMessage, "Book borrowed successfully via OOP! Due on " + formatDate(addDays(today, 7)) + ".", "success");
+        
+        // Reset form
         searchInput.value = ""; bookIdInput.value = ""; titleInput.value = "";
+        
+        // Refresh data
         fetchBorrowings();
         fetchBooks();
+
+    } catch (error) {
+        showMessage(borrowMessage, error.message, "error");
     }
 }
 
