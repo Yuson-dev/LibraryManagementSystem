@@ -1,11 +1,12 @@
+// ==========================================
 // 1. INHERITANCE & POLYMORPHISM
+// ==========================================
 class User {
     constructor(id, name, role) {
         this.id = id;
         this.name = name;
         this.role = role;
     }
-    // Polymorphism
     getDashboardUrl() {
         return 'dashboard.html'; 
     }
@@ -29,7 +30,6 @@ class Librarian extends User {
     }
 }
 
-// Admin inherits from Librarian (Multi-level Inheritance)
 class Admin extends Librarian {
     constructor(id, name) {
         super(id, name);
@@ -40,9 +40,11 @@ class Admin extends Librarian {
     }
 }
 
-// ENCAPSULATION & ABSTRACTION
+// ==========================================
+// 2. ENCAPSULATION & ABSTRACTION
+// ==========================================
 class Book {
-    #available; // Private field
+    #available; 
 
     constructor(id, title, author, available) {
         this.id = id;
@@ -55,21 +57,21 @@ class Book {
         return this.#available;
     }
 
-    // Abstraction
-    async borrow(studentId) {
+    // UPDATED: Now accepts studentName
+    async borrow(studentId, studentName) {
         if (!this.#available) throw new Error("Book is already borrowed.");
         
         const today = new Date().toISOString().split("T")[0];
         const dueDate = new Date();
         dueDate.setDate(dueDate.getDate() + 7);
 
-        // Database logic abstracted inside the class
         const { error } = await supabaseClient
             .from('borrowings')
             .insert([{ 
                 book_id: this.id, 
                 book_title: this.title, 
                 student_id: studentId, 
+                student_name: studentName, // ADDED THIS
                 borrow_date: today, 
                 due_date: dueDate.toISOString().split("T")[0],
                 status: "Borrowed" 
@@ -82,13 +84,14 @@ class Book {
     }
 }
 
-
-// ASSOCIATION
+// ==========================================
+// 3. ASSOCIATION
+// ==========================================
 class BorrowingRecord {
     constructor(id, student, book, borrowDate, status) {
         this.id = id;
-        this.student = student; // This is a Student OBJECT
-        this.book = book;       // This is a Book OBJECT
+        this.student = student; 
+        this.book = book;       
         this.borrowDate = borrowDate;
         this.status = status;
     }

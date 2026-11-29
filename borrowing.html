@@ -79,7 +79,6 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="app.js"></script>
 <script src="ds.js"></script>
-<!-- ADDED THE OOP CLASSES SCRIPT HERE -->
 <script src="classes.js"></script>
 <script>
 const borrowTableBody = document.getElementById("borrow-table-body");
@@ -173,7 +172,7 @@ document.addEventListener("click", function(e) {
     if (e.target !== searchInput) autocompleteList.style.display = "none";
 });
 
-// --- UPDATED: FULL OOP IMPLEMENTATION FOR BORROWING ---
+// --- UPDATED: OOP IMPLEMENTATION FOR BORROWING ---
 async function borrowBook() {
     const bookId    = bookIdInput.value.trim();
     const studentId = studentIdInput.value.trim();
@@ -192,18 +191,27 @@ async function borrowBook() {
         const bookData = allBooks.find(b => b.id === bookId);
         if (!bookData) throw new Error("Book not found in database.");
 
-        const currentUser = getCurrentUser();
+        // 2. Fetch the student's name from the database
+        const { data: studentData } = await supabaseClient
+            .from('users')
+            .select('full_name')
+            .eq('student_id', studentId)
+            .maybeSingle();
+
+        // If student is not in the users table, default to "Unknown Student"
+        const studentName = studentData ? studentData.full_name : "Unknown Student";
         
-        // 2. Instantiate the Student Object (Inheritance)
-        const studentObject = new Student(studentId, currentUser ? currentUser.full_name : "Unknown Student");
+        // 3. Instantiate the Student Object (Inheritance)
+        const studentObject = new Student(studentId, studentName);
         
-        // 3. Instantiate the Book Object (Encapsulation)
+        // 4. Instantiate the Book Object (Encapsulation)
         const bookObject = new Book(bookData.id, bookData.title, bookData.author, bookData.available);
 
-        // 4. Use the Object Method to Borrow (Abstraction)
-        await bookObject.borrow(studentObject.id);
+        // 5. Use the Object Method to Borrow (Abstraction)
+        // Pass both ID and Name to satisfy the database requirement
+        await bookObject.borrow(studentObject.id, studentObject.name);
 
-        // 5. Create the Borrowing Record (Association)
+        // 6. Create the Borrowing Record (Association)
         const today = new Date().toISOString().split("T")[0];
         const recordObject = new BorrowingRecord(
             Date.now(), 
